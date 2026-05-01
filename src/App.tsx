@@ -38,16 +38,12 @@ interface NewToken {
 
 // --- Mock Data ---
 const MODULES = [
-  { id: 'rust_fast', name: 'Rust Shredstream', file: 'main.rs', status: 'blazing' },
-  { id: 'core', name: 'Core Engine', file: 'main.py', status: 'online' },
-  { id: 'sources_sol', name: 'Solana Listener', file: 'solana_listener.py', status: 'scanning' },
-  { id: 'sources_tg', name: 'Telegram Scraper', file: 'telegram_listener.py', status: 'waiting' },
-  { id: 'analysis', name: 'Analysis Engine', file: 'engine.py', status: 'idle' },
-  { id: 'execution', name: 'Trade Executor', file: 'executor.py', status: 'ready' },
-  { id: 'wallet', name: 'Wallet Manager', file: 'manager.py', status: 'locked' },
-  { id: 'config', name: 'Config Loader', file: 'config.py', status: 'loaded' },
-  { id: 'data', name: 'Data Store', file: 'store.py', status: 'connected' },
-  { id: 'ai_analyst', name: 'Gemini AI Analyst', file: 'gemini_analyzer.py', status: 'ready' },
+  { id: 'rust_engine', name: 'Rust Engine', file: 'rust_engine/src/main.rs', status: 'blazing' },
+  { id: 'python_core', name: 'Python Core', file: 'python_controller/core/main.py', status: 'online' },
+  { id: 'sources_zmq', name: 'ZMQ Bridge', file: 'python_controller/sources/rust_bridge.py', status: 'streaming' },
+  { id: 'sim_middleware', name: 'Simulator', file: 'execution/simulator.py', status: 'ready' },
+  { id: 'jito_exec', name: 'Jito Executor', file: 'execution/jito_manager.py', status: 'connected' },
+  { id: 'ai_analyst', name: 'Gemini Analyst', file: 'python_controller/analysis/gemini_analyzer.py', status: 'waiting' },
 ];
 
 export default function App() {
