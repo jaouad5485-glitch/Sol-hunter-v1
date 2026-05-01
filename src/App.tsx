@@ -38,6 +38,7 @@ interface NewToken {
 
 // --- Mock Data ---
 const MODULES = [
+  { id: 'rust_fast', name: 'Rust Shredstream', file: 'main.rs', status: 'blazing' },
   { id: 'core', name: 'Core Engine', file: 'main.py', status: 'online' },
   { id: 'sources_sol', name: 'Solana Listener', file: 'solana_listener.py', status: 'scanning' },
   { id: 'sources_tg', name: 'Telegram Scraper', file: 'telegram_listener.py', status: 'waiting' },
@@ -46,6 +47,7 @@ const MODULES = [
   { id: 'wallet', name: 'Wallet Manager', file: 'manager.py', status: 'locked' },
   { id: 'config', name: 'Config Loader', file: 'config.py', status: 'loaded' },
   { id: 'data', name: 'Data Store', file: 'store.py', status: 'connected' },
+  { id: 'ai_analyst', name: 'Gemini AI Analyst', file: 'gemini_analyzer.py', status: 'ready' },
 ];
 
 export default function App() {

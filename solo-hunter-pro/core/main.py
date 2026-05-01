@@ -11,6 +11,8 @@ from sources.telegram_listener import TelegramListener
 from sources.solana_listener import SolanaListener
 from analysis.engine import TokenAnalyzer
 from execution.executor import TradeExecutor
+from sources.rust_bridge import RustSignalBridge
+from analysis.gemini_analyzer import SessionAnalyzer
 from data.store import ErrorLogger
 
 logger = logging.getLogger("SoloHunterCore")
@@ -18,16 +20,22 @@ logger = logging.getLogger("SoloHunterCore")
 class BotOrchestrator:
     """
     Main controller for the bot's lifecycle.
-    Coordinates between sources, analysis, and execution.
+    Coordinates between Rust Fast-Path, TG Slow-Path, and AI Analysis.
     """
     def __init__(self):
         self.running = False
         self.analyzer = TokenAnalyzer()
         self.executor = TradeExecutor()
         self.error_logger = ErrorLogger()
+        self.ai_analyzer = SessionAnalyzer()
+        self.processed_mints = set()  # De-duplication Cache
         
     async def process_token(self, mint_address: str):
         """Callback for when a token is detected by any source."""
+        if mint_address in self.processed_mints:
+            return
+            
+        self.processed_mints.add(mint_address)
         try:
             logger.info(f"🚀 Processing token: {mint_address}")
             
@@ -52,20 +60,28 @@ class BotOrchestrator:
         logger.info("Starting Solo Hunter Pro Orchestrator...")
         
         # Initialize listeners
-        tg_channels = ['@SolanaAlpha', '@DexScreenerCalls'] # Example
+        tg_channels = ['@SolanaAlpha', '@DexScreenerCalls']
         self.tg_listener = TelegramListener(channels=tg_channels, on_token_detected=self.process_token)
         self.sol_listener = SolanaListener(on_token_detected=self.process_token)
+        self.rust_bridge = RustSignalBridge(on_signal=self.process_token)
         
         # Run listeners concurrently
         await asyncio.gather(
             self.tg_listener.start(),
-            self.sol_listener.listen_for_new_tokens()
+            self.sol_listener.listen_for_new_tokens(),
+            self.rust_bridge.listen()
         )
 
     async def stop(self):
-        """Gracefully shuts down the bot."""
+        """Gracefully shuts down and runs AI analysis."""
         self.running = False
-        logger.info("Shutting down...")
+        logger.info("Shutting down... Running Gemini Post-Session Analysis.")
+        
+        # Run AI analysis on session end
+        analysis = await self.ai_analyzer.analyze_session("logs/errors.log")
+        logger.info(f"🧠 AI RECOMMENDATIONS:\n{analysis}")
+        
+        logger.info("Bot Stopped.")
 
 if __name__ == "__main__":
     orchestrator = BotOrchestrator()
