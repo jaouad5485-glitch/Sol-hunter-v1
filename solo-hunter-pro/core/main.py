@@ -11,6 +11,7 @@ from sources.telegram_listener import TelegramListener
 from sources.solana_listener import SolanaListener
 from analysis.engine import TokenAnalyzer
 from execution.executor import TradeExecutor
+from data.store import ErrorLogger
 
 logger = logging.getLogger("SoloHunterCore")
 
@@ -23,20 +24,27 @@ class BotOrchestrator:
         self.running = False
         self.analyzer = TokenAnalyzer()
         self.executor = TradeExecutor()
+        self.error_logger = ErrorLogger()
         
     async def process_token(self, mint_address: str):
         """Callback for when a token is detected by any source."""
-        logger.info(f"🚀 Processing token: {mint_address}")
-        
-        # 1. Run Analysis
-        valid = await self.analyzer.run_checks(mint_address)
-        
-        if valid:
-            logger.info(f"✅ Token {mint_address} passed security checks. Executing trade...")
-            # 2. Execute Trade
-            await self.executor.snipe(mint_address, amount=0.1) # Amount from config
-        else:
-            logger.warning(f"❌ Token {mint_address} failed security checks. Skipping.")
+        try:
+            logger.info(f"🚀 Processing token: {mint_address}")
+            
+            # 1. Run Analysis
+            valid = await self.analyzer.run_checks(mint_address)
+            
+            if valid:
+                logger.info(f"✅ Token {mint_address} passed security checks. Executing trade...")
+                # 2. Execute Trade
+                await self.executor.snipe(mint_address, amount=0.1) # Amount from config
+            else:
+                logger.warning(f"❌ Token {mint_address} failed security checks. Skipping.")
+
+        except Exception as e:
+            msg = f"CRITICAL FAILURE during token processing for {mint_address}: {str(e)}"
+            logger.error(msg)
+            self.error_logger.log_error("BotOrchestrator", str(e), {"mint": mint_address})
 
     async def start(self):
         """Initializes all modules and starts the event loop."""

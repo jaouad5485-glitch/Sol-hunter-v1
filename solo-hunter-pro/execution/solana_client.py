@@ -9,6 +9,7 @@ import logging
 import aiohttp
 from typing import List, Dict, Any, Optional
 from config.config import settings
+from data.store import ErrorLogger
 
 logger = logging.getLogger("SolanaClient")
 
@@ -18,19 +19,21 @@ class SolanaRPCClient:
     """
     def __init__(self, endpoints: Optional[List[str]] = None):
         # Default to settings if none provided
-        self.endpoints = endpoints or [settings.RPC_URL]
+        self.endpoints = endpoints or [settings.RPC_URL, "https://solana-mainnet.g.alchemy.com/v2/your-key"] # Backup example
         self.jito_endpoint = settings.SHREDSTREAM_RPC
         self.timeout = aiohttp.ClientTimeout(total=5) # 5s limit
         self.session: Optional[aiohttp.ClientSession] = None
+        self.error_logger = ErrorLogger()
+        self.current_endpoint_index = 0
 
     async def get_session(self) -> aiohttp.ClientSession:
         if self.session is None or self.session.closed:
             self.session = aiohttp.ClientSession(timeout=self.timeout)
         return self.session
 
-    async def call(self, method: str, params: List[Any], max_retries: int = 3) -> Dict[str, Any]:
+    async def call(self, method: str, params: List[Any], max_retries: int = 5) -> Dict[str, Any]:
         """
-        Executes an RPC call with fallback and retry logic.
+        Executes an RPC call with Exponential Backoff and endpoint rotation.
         """
         session = await self.get_session()
         payload = {
@@ -41,27 +44,40 @@ class SolanaRPCClient:
         }
 
         for attempt in range(max_retries):
-            for url in self.endpoints:
-                start_time = time.perf_counter()
-                try:
-                    async with session.post(url, json=payload) as response:
-                        latency = (time.perf_counter() - start_time) * 1000
-                        
-                        if response.status == 200:
-                            data = await response.json()
-                            logger.info(f"RPC {method} success | Latency: {latency:.2f}ms | Endpoint: {url}")
-                            return data
-                        else:
-                            logger.warn(f"RPC Error {response.status} on {url} (Attempt {attempt+1})")
-                
-                except Exception as e:
+            # Rotate endpoint on each retry iteration
+            url = self.endpoints[self.current_endpoint_index % len(self.endpoints)]
+            start_time = time.perf_counter()
+            
+            try:
+                async with session.post(url, json=payload) as response:
                     latency = (time.perf_counter() - start_time) * 1000
-                    logger.error(f"RPC Failure | Latency: {latency:.2f}ms | Error: {str(e)}")
+                    
+                    if response.status == 200:
+                        data = await response.json()
+                        logger.info(f"RPC {method} success | Latency: {latency:.2f}ms | Endpoint: {url}")
+                        return data
+                    
+                    # Handle specific rate limiting / service errors
+                    error_msg = f"RPC {response.status}: {await response.text()}"
+                    logger.warning(f"⚠️ {error_msg} on {url} (Attempt {attempt+1})")
+                    
+                    # Log to persistence for Gemini
+                    self.error_logger.log_error("SolanaClient", error_msg, {"url": url, "method": method})
 
-            # Exponential backoff before next full retry cycle
-            await asyncio.sleep(0.5 * (attempt + 1))
+            except Exception as e:
+                latency = (time.perf_counter() - start_time) * 1000
+                logger.error(f"❌ RPC Connection Failure | Error: {str(e)}")
+                self.error_logger.log_error("SolanaClient", str(e), {"url": url, "method": method})
 
-        raise Exception(f"Failed to execute RPC call {method} after {max_retries} retries.")
+            # Failover logic: switch to next endpoint
+            self.current_endpoint_index += 1
+            
+            # Exponential Backoff: 2^attempt * 0.5s (0.5, 1, 2, 4, 8s)
+            sleep_time = (2 ** attempt) * 0.5
+            logger.info(f"Retrying with backoff: {sleep_time}s...")
+            await asyncio.sleep(sleep_time)
+
+        raise Exception(f"Failed to execute RPC call {method} after {max_retries} retries across all endpoints.")
 
     async def send_jito_bundle(self, transactions: List[str]):
         """
