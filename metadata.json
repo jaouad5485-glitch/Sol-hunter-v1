@@ -1,0 +1,6 @@
+{
+  "name": "Solo Hunter Pro",
+  "description": "Production-grade Solana sniper bot dashboard and architecture template.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["Real-time data visualization", "Bot management"]
+}
